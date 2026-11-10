@@ -1,5 +1,6 @@
 from core.constants import DATASET_DIR_NAME, DATASOURCE_KAGGLEHUB_ID, DATASET_FILE_NAME
-from core.util.Conversions import translate_bv_to_rgbhex, estimate_radius
+from core.util.Conversions import translate_bv_to_rgbhex, estimate_radius, estimate_parallax
+import math
 
 
 def download_dataset(force_download=False):
@@ -39,13 +40,19 @@ def build_origin_frame():
     ybsc_curated[BscColumns.VMAG] = ybsc_df["Vmag"]
     ybsc_curated[BscColumns.BV] = ybsc_df["B-V"]
     ybsc_curated[BscColumns.RADIUS] = estimate_radius(ybsc_curated[BscColumns.BV], ybsc_curated[BscColumns.VMAG])
-    #TODO
     ybsc_curated[BscColumns.RGBHEX] = translate_bv_to_rgbhex(ybsc_df["B-V"])
     ybsc_curated[BscColumns.UB] = ybsc_df["U-B"]
     ybsc_curated[BscColumns.SPTYPE] = ybsc_df["SpType"]
-    ybsc_curated[BscColumns.PARALLAX] = ybsc_df["Parallax"]
-    ##TODO fill in unknown parallax and flag ## DEP we dont use it anymore I think
-    ybsc_curated = ybsc_curated[ybsc_curated[BscColumns.PARALLAX].notna()]
-    ybsc_curated[BscColumns.LYD] = translate_parallax_to_ly(ybsc_curated[BscColumns.PARALLAX])
 
+    ybsc_curated[BscColumns.PARALLAX] = ybsc_df["Parallax"]
+    # is_missing_parallax = ybsc_curated[BscColumns.PARALLAX].isnull()
+    # for i in range(len(is_missing_parallax)):
+    #     if is_missing_parallax[i]:
+    #         ybsc_curated[BscColumns.PARALLAX][i] = estimate_parallax(
+    #             ybsc_curated[BscColumns.VMAG][i],
+    #             ybsc_curated[BscColumns.SPTYPE][i])
+    ybsc_curated = ybsc_curated[ybsc_curated[BscColumns.PARALLAX].notna()]
+
+    ybsc_curated[BscColumns.LYD] = translate_parallax_to_ly(ybsc_curated[BscColumns.PARALLAX])
+    ybsc_curated = ybsc_curated[ybsc_curated[BscColumns.LYD] != math.inf]
     return ybsc_curated

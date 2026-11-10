@@ -31,3 +31,7 @@ What can I see sidebar for navigation
 
 
 Also, we are gonna use Plotly.Dash
+
+
+
+Clamping with Dash

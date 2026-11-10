@@ -1,8 +1,8 @@
 import numpy as np
-from math import pow, log, e, nan
+from math import pow, log, e, nan, inf
 
 def translate_parallax_to_ly(parallax):
-    pc = 1 / parallax
+    pc = 1 / np.abs(parallax)
     d = pc * 3.262
     return d
 
@@ -19,19 +19,16 @@ STELLAR_LOOKUP = {
     "O5I": -6.5, "B0I": -6.5, "A0I": -6.2, "F0I": -5.0, "G0I": -4.5, "K0I": -4.5, "M0I": -4.5
 }
 
-#TODO may be wrong
 def estimate_parallax(vmag, spectral_type):
-    if spectral_type not in STELLAR_LOOKUP: ##TODO put in DF?
+    # TODO we dont have every SpType
+    if spectral_type not in STELLAR_LOOKUP:
         raise ValueError(f"Spectral type '{spectral_type}' not found in lookup")
 
     absolute_mag = STELLAR_LOOKUP[spectral_type]
 
-    # 2. Apply the distance modulus equation: m - M = 5 * log10(d) - 5
-    # Rearranged to solve for d: d = 10^((m - M + 5) / 5)
     exponent = (vmag - absolute_mag + 5) / 5
     distance_pc = 10 ** exponent
-
-    return distance_pc
+    return 1 / distance_pc
 
 def estimate_temperature(bv):
     return ((1 / (0.92 * bv + 1.7)) + (1 / (0.92 * bv + 0.62))) * 4600
