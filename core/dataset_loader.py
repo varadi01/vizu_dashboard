@@ -52,7 +52,7 @@ def build_origin_frame():
     #             ybsc_curated[BscColumns.VMAG][i],
     #             ybsc_curated[BscColumns.SPTYPE][i])
     ybsc_curated = ybsc_curated[ybsc_curated[BscColumns.PARALLAX].notna()]
-
+    #TODO still not okay, bands are formed
     ybsc_curated[BscColumns.LYD] = translate_parallax_to_ly(ybsc_curated[BscColumns.PARALLAX])
     ybsc_curated = ybsc_curated[ybsc_curated[BscColumns.LYD] != math.inf]
     return ybsc_curated
