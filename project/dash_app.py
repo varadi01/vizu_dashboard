@@ -1,4 +1,5 @@
 from dash import Dash
+import dash
 from core.dataset_loader import build_origin_frame
 from core.util.Enums import BscColumns
 from core import figs
@@ -16,7 +17,9 @@ def launch_dashboard():
 
     pio.templates.default = "plotly_dark"
 
-    app = Dash(__name__, external_stylesheets=[dbc.themes.DARKLY])
+    dbc_css = "https://cdn.jsdelivr.net/gh/AnnMarieW/dash-bootstrap-templates/dbc.min.css"
+
+    app = Dash(__name__, external_stylesheets=[dbc.themes.DARKLY, dbc_css])
 
     navbar = dbc.Nav(
         children=[
@@ -43,12 +46,21 @@ def launch_dashboard():
                             html.Div(id="galactic-sidebar-container1", className="dbc", children=[
                                 html.H5("Logarithmic distancing"),
                                 dcc.Slider(id="log-slider", min=0, max=1000, step=20, marks=None, value=1),
-                                html.H5("Z axis Clamping"),
+                                html.Br(),
+                                html.H5("Z-axis Clamping"),
                                 dcc.Slider(id="z-clamp-slider", min=0, max=1, step=0.01, marks=None, value=1),
+                                html.Br(),
+                                html.H5("Contour Lines"),
                                 dbc.Container(
                                     dbc.Row([
-                                        dcc.Input(id='base-ly-dist-input', type='number', min=10, max=200, step=10, value=10),
-                                        dcc.Input(id='ly-dist-scaler-input', type='number', min=1.1, max=2, step=0.1, value=1.5)
+                                        dbc.Col(width=6, children=[
+                                            html.H6("Count"),
+                                            dcc.Input(id='base-ly-dist-input', type='number', min=10, max=200, step=10, value=10),
+                                        ]),
+                                        dbc.Col(width=6, children=[
+                                            html.H6("Distance scaling"),
+                                            dcc.Input(id='ly-dist-scaler-input', type='number', min=1.1, max=2, step=0.1, value=1.5)
+                                        ])
                                     ]),
                                     fluid=True,
                                 ),
@@ -61,8 +73,8 @@ def launch_dashboard():
                                 dcc.Slider(id="density-coef-slider", min=0.01, max=1, marks=None, value=1, step=0.01),
                                 html.H5("Fraction"),
                                 dcc.Slider(id="banded-fraction-slider", min=0.01, max=1, value=0.05),
-                                html.H5("Part"),
-                                dcc.Slider(id="banded-part-slider", min=1, max=100, marks=None, value=1, step=1),
+                                html.H5("Size range"),
+                                dcc.RangeSlider(id="banded-raidus-range-slider", min=1, max=50, step=1, value=[1, 40])
 
                             ])
                         ]),
@@ -73,32 +85,50 @@ def launch_dashboard():
                     children=[
                         dbc.Fade(id="galactic-sidebar-fade2", children=[
                             html.Div(id="galactic-sidebar-container2", className="dbc", children=[
-                                dbc.Select(id="barchart-type-dd", options=[BscColumns.LYD.value, BscColumns.RADIUS.value, BscColumns.VMAG.value], value=BscColumns.LYD.value),
+                                dbc.Row(
+                                    children=[
+                                        dbc.Col(width=6, children=[
+                                            html.H6("Attribute"),
+                                            dbc.Select(id="barchart-type-dd",
+                                                       options=[BscColumns.LYD.value, BscColumns.RADIUS.value,
+                                                                BscColumns.VMAG.value], value=BscColumns.LYD.value),
+
+                                        ]),
+                                        dbc.Col(width=6, children=[
+                                            html.H6("Bins"),
+                                            dcc.Slider(id="barchart-groups", min=2, max=15, value=6, step=1),
+                                        ])
+                                    ]
+                                ),
                                 html.Br(),
                                 dcc.Graph(id="barchart"),
-                                dcc.Slider(id="barchart-groups", min=2, max=20, marks=None, value=7),
-                                html.Hr()
                             ],
                             style= {"display": "block"})
-
-                            # TODO piechart
                         ]),
                         dbc.Fade(id="banded-sidebar-fade2", children=[
                             html.Div(id="banded-sidebar-container2", className="dbc", children=[
-                                html.H1("Heyho"),
                                 dcc.Graph(id="radia_barchart")
                             ],
-                            style= {"display": "block"})
+                            style= {"display": "block", "height": "30vh", "overflowY": "auto"})
                         ])
                     ],
-                    title="More charts"
+                    title="Charts"
+                ),
+                dbc.AccordionItem(children=[
+                    dbc.Container(id="details-container", children=[
+                        html.H5("Select an object to view it's details")
+                    ])],
+                    title="Details"
                 ),
             ],
             flush=True,
             always_open=True,
         ),
         # className="p-3 border-end",
-        style={"minHeight": "95vh"},
+        style={"minHeight": "95vh",
+               "maxHeight": "95vh",
+               "overflowY": "auto",
+               },
     )
 
     content = html.Div([
@@ -106,11 +136,57 @@ def launch_dashboard():
             dcc.Tab(label='Galactic View', value='galactic'),
             dcc.Tab(label='Banded View', value='banded'),
         ]),
-        dcc.Graph(id="main-content-fig", style={'height': '85vh'}, responsive=True)
+        html.Div(
+            style={"position": "relative"},
+            children=[
+                dcc.Loading(
+                    id="loading-spinner",
+                    overlay_style={"visibility": "visible", "filter": "blur(1px)"},
+                    style={
+                        "position": "absolute",
+                        "top": "45%",
+                        "left": "49%",
+                        "zIndex": 10,
+                    },
+                    type="circle",
+                    children=[
+                        html.Div(id="content-fig-container", children=[
+                            dcc.Graph(id="main-content-fig", style={'height': '85vh'}, responsive=True)
+                        ]),
+                    ]
+                ),
+                dbc.Fade(id="main-container-button-fade",
+                    children=[
+                        dcc.Button(
+                            "+",
+                            id="banded-forward-button",
+                            n_clicks=1,
+                            style={
+                                "position": "absolute",
+                                "bottom": "52px",
+                                "right": "12px",
+                                "zIndex": 10,
+                                "width": "30px"
+                            },
+                        ),
+                        dcc.Button(
+                            "-",
+                            id="banded-backward-button",
+                            n_clicks=0,
+                            style={
+                                "position": "absolute",
+                                "bottom": "12px",
+                                "right": "12px",
+                                "zIndex": 10,
+                                "width": "30px"
+                            },
+                        )
+                     ])
+            ]
+        )
     ])
 
     app.layout = html.Div([
-        # dcc.Location(id="url"),
         navbar,
         dbc.Container(
             dbc.Row([
@@ -118,6 +194,7 @@ def launch_dashboard():
                     dbc.Col(sidebar, width=2, md=3, lg=3, className="p-0"),
             ]),
             fluid=True,
+            className="dbc",
         ),
     ])
 
@@ -159,6 +236,7 @@ def launch_dashboard():
         count = math.floor(BSC_DF.shape[0] * fraction)
         sorted = BSC_DF.sort_values(by=[BscColumns.LYD])
         max_part = math.floor(1 / fraction)
+        part = max(part, 1)
         part = min(part, max_part)
         displayed = sorted.iloc[count * (part - 1):count * part]
         return displayed
@@ -169,7 +247,7 @@ def launch_dashboard():
             return fig
         elif d['selected_fig'] == "banded":
             disp_df = _get_banded_display_df(d["fraction"], d["part"])
-            fig = figs.ai_banded(disp_df, density_coef=d["density_coef"]) #TODO, radius_scale_log=d['log_value'])
+            fig = figs.get_banded_fig(disp_df, density_coef=d["density_coef"], min_radius=d["min_radius"], max_radius=d["max_radius"])
             return fig
         else:
             return figs.empty_fig()
@@ -183,10 +261,12 @@ def launch_dashboard():
          Input("ly-dist-scaler-input", "value"),
          Input("density-coef-slider", "value"),
          Input("banded-fraction-slider", "value"),
-         Input("banded-part-slider", "value")
+         Input("banded-forward-button", "n_clicks"),
+         Input("banded-backward-button", "n_clicks"),
+         Input("banded-raidus-range-slider", "value")
          ]
     )
-    def render_main_fig(selected_fig, log_value, z_clamping, base_ly_dist, ly_dist_scaler, density_coef, fraction, part):
+    def render_main_fig(selected_fig, log_value, z_clamping, base_ly_dist, ly_dist_scaler, density_coef, fraction, fwd, bwd, raidus_range):
         nonlocal _selected_fig
         _selected_fig = selected_fig
         fig = _get_main_fig(dict(
@@ -197,21 +277,28 @@ def launch_dashboard():
             ly_dist_scaler=ly_dist_scaler,
             density_coef=density_coef,
             fraction=fraction,
-            part=part)
-        )
+            part=fwd-bwd,
+            min_radius=raidus_range[0],
+            max_radius=raidus_range[1]
+        ))
         _apply_cameras(fig)
         return fig
 
     #TODO
-    # pie of types and such and #DEP
     # Search function with notable stars
     # Experimental section with estimate parallaxes!!
     # dynamic centering of camera
-    # all params
 
     #ANIMATION AND FADING
 
     ##Note: if timing is bad play with exit and enter
+    @app.callback(
+        Output("main-container-button-fade", "is_in"),
+        Input("fig-tabs", "value")
+    )
+    def fade_galactic_side(fig):
+        return fig == "banded"
+
     @app.callback(
         Output("galactic-sidebar-fade1", "is_in"),
         Input("fig-tabs","value")
@@ -287,11 +374,12 @@ def launch_dashboard():
         Output("radia_barchart", "figure"),
         [
             Input("banded-fraction-slider", "value"),
-            Input("banded-part-slider", "value")
+            Input("banded-forward-button", "n_clicks"),
+            Input("banded-backward-button", "n_clicks"),
         ]
     )
-    def render_radia_barchart(fraction, part):
-        disp_df = _get_banded_display_df(fraction, part)
+    def render_radia_barchart(fraction, fwd, bwd):
+        disp_df = _get_banded_display_df(fraction, fwd-bwd)
         return figs.get_radia_barchart(disp_df)
 
 

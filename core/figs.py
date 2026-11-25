@@ -125,7 +125,9 @@ def get_barchart(dfr, col, ngroups):
     return provide_barchart(lyds, breakpoints, label, dec)
 
 def get_histogram(dfr, col, n):
-    return pex.histogram(x = dfr[col], nbins=n)
+    fig = pex.histogram(data_frame=dfr, x=col, nbins=n, labels={str(col):col.value, "count":"Count"})
+    fig.update_layout(bargap=0.1)
+    return fig
 
 # Galactic Figure
 def get_galactic_fig(idf: DataFrame,
@@ -205,44 +207,32 @@ def get_galactic_fig(idf: DataFrame,
 
 #Banded Figure
 
-def ai_banded(df, density_coef = 1., aspect_ratio=1.5, radius_scale_log=None):
+def get_banded_fig(df, density_coef = 1., aspect_ratio=1.5, min_radius = 1.0, max_radius = 40.0):
     import random
     idf = df.copy()
 
     raw_radii = idf[BscColumns.RADIUS]
-    if radius_scale_log is not None:
-        # Ensure values are positive before log
-        safe_radii = raw_radii - raw_radii.min() + 1
-        scaled_log = np.emath.logn(radius_scale_log, safe_radii)
-    else:
-        scaled_log = raw_radii
 
-    # 2. Normalize to a strict Pixel Range (e.g., Min radius = 4px, Max radius = 35px)
-    min_target_pixel = 4.0
-    max_target_pixel = 35.0
+    min_target_pixel = min_radius
+    max_target_pixel = max_radius
 
-    log_min = scaled_log.min()
-    log_max = scaled_log.max()
+    log_min = raw_radii.min()
+    log_max = raw_radii.max()
 
     if log_max - log_min == 0:
         idf[BscColumns.RADIUS] = min_target_pixel
     else:
         idf[BscColumns.RADIUS] = min_target_pixel + (
-                (scaled_log - log_min) / (log_max - log_min)
+                (raw_radii - log_min) / (log_max - log_min)
         ) * (max_target_pixel - min_target_pixel)
 
     idf = idf.sort_values(BscColumns.RADIUS, ascending=False)
 
-    # Estimate total area required by all circles (Area = pi * r^2)
     total_circle_area = np.sum(np.pi * (idf[BscColumns.RADIUS] ** 2))
 
-    # Give it a packing efficiency factor (e.g., circles can't pack tighter than ~65-70% efficiently in 2D)
-    packing_factor = 0.60
+    packing_factor = 0.30
     required_canvas_area = total_circle_area / packing_factor
 
-    # Calculate canvas width and height based on aspect ratio
-    # Width * Height = required_canvas_area
-    # Width / Height = aspect_ratio  ==>  Height * Height * aspect_ratio = area
     canvas_height = math.sqrt(required_canvas_area / aspect_ratio)
     canvas_width = canvas_height * aspect_ratio
 
@@ -324,117 +314,39 @@ def ai_banded(df, density_coef = 1., aspect_ratio=1.5, radius_scale_log=None):
     return fig
 
 
-def get_banded_fig(df: DataFrame, density_coef = 1., aspect_ratio=1.5, radius_scale_log = None):
-    idf = df.copy()
-    import random, math
-    if radius_scale_log is not None:
-        idf[BscColumns.RADIUS] = np.emath.logn(radius_scale_log, idf[BscColumns.RADIUS] + radius_scale_log)
-    idf = idf.sort_values(BscColumns.RADIUS, ascending=False)
-
-    idf[BscColumns.RADIUS] *= 10
-    radii = idf[BscColumns.RADIUS]
-    idf["coorX"] = np.zeros_like(radii)
-    idf["coorY"] = np.zeros_like(radii)
-    min_radius = np.min(radii)
-    # min_radius = np.quantile(radii, 0.5, axis=0)
-    bounding_box_radius = (min_radius + densitiy_coef)#(min_radius + 1) ** 2 * 2 #TODO bad
-    # x_available_coordinates = set(range(1, int(idf.shape[0] * aspect_ratio * (1 / densitiy_coef))))
-    # y_available_coordinates = set(range(1, int(idf.shape[0] * (1 / densitiy_coef))))
-    x_available_coordinates = set(range(1, int(idf.shape[0] * aspect_ratio * 100)))
-    y_available_coordinates = set(range(1, int(idf.shape[0] * 100)))
-
-    def prune_available(xtaken, ytaken, radius) -> bool:
-        nonlocal x_available_coordinates, y_available_coordinates
-        affected_neighbours = math.ceil(radius / bounding_box_radius)#TODO bad
-        x_lower, x_upper = xtaken - affected_neighbours, xtaken + affected_neighbours
-        y_lower, y_upper = ytaken - affected_neighbours, ytaken + affected_neighbours
-
-        fits = True
-        affected_x = range(x_lower, x_upper)
-        affected_y = range(y_lower, y_upper)
-        for x in affected_x:
-            for y in affected_y:
-                if x not in x_available_coordinates or y not in y_available_coordinates:
-                    fits = False
-                    break
-            if not fits:
-                break
-
-        if fits:
-            x_available_coordinates = x_available_coordinates.difference(set(affected_x))
-            y_available_coordinates = y_available_coordinates.difference(set(affected_y))
-
-        return fits
-
-    for index, element in idf.iterrows():
-        try:
-            taken_x = random.choice(list(x_available_coordinates))
-            taken_y = random.choice(list(y_available_coordinates))
-        except IndexError:
-            break
-
-        radius = element[BscColumns.RADIUS]
-        succesful = prune_available(taken_x, taken_y, radius)
-        tries = 10
-        while not succesful:
-            try:
-                taken_x = random.choice(list(x_available_coordinates))
-                taken_y = random.choice(list(y_available_coordinates))
-                tries -= 1
-            except IndexError:
-                break
-
-            succesful = prune_available(taken_x, taken_y, radius)
-            if not succesful and tries == 0:
-                break
-
-        if succesful:
-            idf.loc[index,"coorX"] = taken_x
-            idf.loc[index,"coorY"] = taken_y
-
-    print(f"passed number of stars {idf.shape[0]}")
-    disp_df = idf[idf["coorX"] != 0]
-    print(f"drawn number of stars {disp_df.shape[0]}")
-
-    disp_df['coorX'] = disp_df['coorX'] + bounding_box_radius * 2
-    disp_df['coorY'] = disp_df['coorY'] + bounding_box_radius * 2
-
-    fig = go.Figure(data=[go.Scatter(
-            x=disp_df['coorX'], y=disp_df['coorY'],
-            mode='markers',
-            marker=dict(
-                size=disp_df[BscColumns.RADIUS],
-                color=disp_df[BscColumns.RGBHEX],
-                line=dict(width=0)
-            ),
-            # text=tooltips,
-            hoverinfo='text',
-            hoverlabel=dict(
-                bgcolor="#111111",
-                font_size=13,
-                font_family="monospace",
-                font_color="white"
-            ),
-    )])
-    fig.update_layout(
-        margin=dict(l=0, r=0, t=0, b=0),
-    )
-    fig.update_layout(paper_bgcolor="black")
-    fig.update_layout(plot_bgcolor="black")
-    fig.update_layout(showlegend=False)
-
-    #TODO
-    camera = dict(
-        eye=dict(x=0, y=0, z=3)
-    )
-    fig.update_layout(scene_camera=camera)
-
-    fig.update_xaxes(showgrid=False, zeroline=False, showspikes=False, showticklabels=False, gridcolor="black")
-    fig.update_yaxes(showgrid=False, zeroline=False, showspikes=False, showticklabels=False,  gridcolor="black")
-    return fig
-
 def get_radia_barchart(df):
-    return pex.bar(df, y=BscColumns.RADIUS)
+    idf = df.copy()
+    idf.sort_values(BscColumns.RADIUS, ascending=False, inplace=True)
+    # idf = idf.nlargest(15, BscColumns.RADIUS)
+
+    px_per_bar = 35
+    dynamic_height = max(200, len(idf) * px_per_bar)
+
+    fig = pex.bar(
+        idf,
+        y=range(idf.shape[0]+1,1,-1),
+        x=BscColumns.RADIUS,
+        orientation="h",
+        # text_auto=True,
+        text=BscColumns.HR,
+        # hover_data={
+        #     BscColumns.HR: True
+        # },
+        barmode="group",
+        height=dynamic_height,
+        labels={str(BscColumns.RADIUS): BscColumns.RADIUS.value},
+    )
+
+    fig.update_traces(width=0.5)
+    fig.update_layout(
+        bargap=0.005,
+        bargroupgap=0.005
+    )
+    fig.update_yaxes(visible=False)
+    fig.update_xaxes(visible=False)
+    fig.update_layout(margin=dict(l=0, r=0, t=0, b=0))
+    fig.update_traces(textposition="outside")
+    return fig
 
 def empty_fig():
     fig = go.Figure()
