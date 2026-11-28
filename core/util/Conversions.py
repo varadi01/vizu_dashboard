@@ -2,36 +2,23 @@ import numpy as np
 from math import pow, log, e, nan, inf
 
 def translate_parallax_to_ly(parallax):
+    # measuring the parallax is a procedure with quite a big error margin
+    # the dataset only tracks it with 2 deicmal points of precision
+    # -> we can use this for prettier plots!
+    sstd = np.abs(parallax) * 0.1
+    parallax = np.random.normal(loc=parallax, scale=sstd)
+
     pc = 1 / np.abs(parallax)
     d = pc * 3.262
     return d
 
-STELLAR_LOOKUP = {
-    # Main Sequence Stars (V)
-    "O5V": -4.0, "B0V": -4.0, "B5V": -1.2, "A0V": +0.6, "A5V": +1.9,
-    "F0V": +2.7, "F5V": +3.5, "G0V": +4.4, "G2V": +4.8, "G5V": +5.1,
-    "K0V": +5.9, "K5V": +7.4, "M0V": +8.8, "M5V": +12.3,
-
-    # Giant Stars (III)
-    "G0III": +1.0, "G8III": +0.8, "K0III": +0.7, "K5III": +0.2, "M0III": -0.4,
-
-    # Supergiants (Ib / Ia)
-    "O5I": -6.5, "B0I": -6.5, "A0I": -6.2, "F0I": -5.0, "G0I": -4.5, "K0I": -4.5, "M0I": -4.5
-}
-
-def estimate_parallax(vmag, spectral_type):
-    # TODO we dont have every SpType
-    if spectral_type not in STELLAR_LOOKUP:
-        raise ValueError(f"Spectral type '{spectral_type}' not found in lookup")
-
-    absolute_mag = STELLAR_LOOKUP[spectral_type]
-
-    exponent = (vmag - absolute_mag + 5) / 5
-    distance_pc = 10 ** exponent
-    return 1 / distance_pc
-
 def estimate_temperature(bv):
-    return ((1 / (0.92 * bv + 1.7)) + (1 / (0.92 * bv + 0.62))) * 4600
+    # this is again, very lossy
+    # spicing up with randomness
+    T_est = ((1 / (0.92 * bv + 1.7)) + (1 / (0.92 * bv + 0.62))) * 4600
+    tstd = T_est * 0.05
+    T = np.random.normal(T_est, tstd)
+    return T
 
 def estimate_radius(bv, vmag):
     sigma = 5.670374419e-8

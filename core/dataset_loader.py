@@ -1,5 +1,5 @@
 from core.constants import DATASET_DIR_NAME, DATASOURCE_KAGGLEHUB_ID, DATASET_FILE_NAME
-from core.util.Conversions import translate_bv_to_rgbhex, estimate_radius, estimate_parallax
+from core.util.Conversions import translate_bv_to_rgbhex, estimate_radius
 import math
 
 
@@ -20,6 +20,13 @@ def build_origin_frame():
     download_dataset()
 
     ybsc_df = pandas.read_csv(DATASET_DIR_NAME + '/' + DATASET_FILE_NAME)
+    #drop non stars and difficult to work with stars (non wholly observed)
+    ybsc_df = ybsc_df[ybsc_df["B-V"].notna()]
+    ybsc_df = ybsc_df[ybsc_df["Vmag"].notna()]
+    ybsc_df = ybsc_df[ybsc_df["RAh"].notna()]
+    ybsc_df = ybsc_df[ybsc_df["SpType"].notna()]
+    ybsc_df = ybsc_df[ybsc_df["Parallax"].notna()]
+    ybsc_df = ybsc_df[ybsc_df["Parallax"] != 0]
 
     ybsc_curated = pandas.DataFrame()
     ybsc_curated[BscColumns.HR] = ybsc_df["HR"]
@@ -45,14 +52,7 @@ def build_origin_frame():
     ybsc_curated[BscColumns.SPTYPE] = ybsc_df["SpType"]
 
     ybsc_curated[BscColumns.PARALLAX] = ybsc_df["Parallax"]
-    # is_missing_parallax = ybsc_curated[BscColumns.PARALLAX].isnull()
-    # for i in range(len(is_missing_parallax)):
-    #     if is_missing_parallax[i]:
-    #         ybsc_curated[BscColumns.PARALLAX][i] = estimate_parallax(
-    #             ybsc_curated[BscColumns.VMAG][i],
-    #             ybsc_curated[BscColumns.SPTYPE][i])
-    ybsc_curated = ybsc_curated[ybsc_curated[BscColumns.PARALLAX].notna()]
-    #TODO still not okay, bands are formed
+
     ybsc_curated[BscColumns.LYD] = translate_parallax_to_ly(ybsc_curated[BscColumns.PARALLAX])
     ybsc_curated = ybsc_curated[ybsc_curated[BscColumns.LYD] != math.inf]
     return ybsc_curated

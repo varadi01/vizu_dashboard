@@ -1,21 +1,17 @@
 import math
-
-import pandas
-import plotly
 import plotly.express as pex
 from pandas import DataFrame
 from core.util.Enums import BscColumns
 from core.util.Conversions import galactic_to_cartesian
-
 import numpy as np
 import plotly.graph_objs as go
 
 def get_tooltips(df):
     tooltips = [
         f"<b>{BscColumns.HR.value}:</b> {df[BscColumns.HR][i]}<br>"
-        f"{df[BscColumns.NAME][i] if df[BscColumns.NAME][i] is np.nan else ""}"
+        f"{f'<b>{BscColumns.NAME.value}:</b>  {df[BscColumns.NAME][i]} <br>' if df[BscColumns.NAME][i] is not np.nan else ""}"
         f"<b>{BscColumns.RA.value} / {BscColumns.DEC.value}:</b> {np.round(df[BscColumns.RA][i], 2)} / {np.round(df[BscColumns.DEC][i], 2)}<br>"
-        f"<b>{BscColumns.LYD.value}:</b> {df[BscColumns.LYD][i]}<br>"
+        f"<b>{BscColumns.LYD.value}:</b> {np.round(df[BscColumns.LYD][i], 2)}<br>"
         for i, _ in df.iterrows()
     ]
     return tooltips
@@ -45,9 +41,9 @@ def _get_reference_lines(fig, dist: float, scaler: float, scaling_log=None):
                 z= np.zeros_like(theta),
                 mode='lines',
                 line_width=2,
-                opacity=0.7,
+                opacity=0.5,
                 line_color="darkgray",
-                text=["Line"], #TODO does not work, not visible
+                text=["Line"], #should make annotation
                 hoverinfo='text',
         )
         fig.add_trace(
@@ -129,7 +125,6 @@ def get_histogram(dfr, col, n):
     fig.update_layout(bargap=0.1)
     return fig
 
-# Galactic Figure
 def get_galactic_fig(idf: DataFrame,
                      scaling_log = None,
                      need_coordinates = True,
@@ -177,7 +172,6 @@ def get_galactic_fig(idf: DataFrame,
         fig.update_layout(dict(width=width,height=height))
 
     fig.update_layout(showlegend=False)
-    # fig.update_layout(margin_autoexpand=False)
 
     fig.update_layout(
         scene=dict(
@@ -191,10 +185,8 @@ def get_galactic_fig(idf: DataFrame,
         margin=dict(l=0, r=0, t=0, b=0),
     )
 
-    # fig.update_scenes(camera_projection_type='orthographic')
     fig.update_layout(paper_bgcolor="black")
 
-    #TODO
     camera = dict(
         eye=dict(x=0.001, y=0.0001, z=1)
     )
@@ -204,8 +196,6 @@ def get_galactic_fig(idf: DataFrame,
     fig = _get_sun(fig)
 
     return fig
-
-#Banded Figure
 
 def get_banded_fig(df, density_coef = 1., aspect_ratio=1.5, min_radius = 1.0, max_radius = 40.0):
     import random
@@ -239,7 +229,6 @@ def get_banded_fig(df, density_coef = 1., aspect_ratio=1.5, min_radius = 1.0, ma
     max_range_x = int(canvas_width)
     max_range_y = int(canvas_height)
 
-    print(f"Calibrated Canvas Size: {max_range_x} x {max_range_y} pixels")
 
     placed_circles = []
 
@@ -257,7 +246,7 @@ def get_banded_fig(df, density_coef = 1., aspect_ratio=1.5, min_radius = 1.0, ma
             collision = False
             for px, py, pr in placed_circles:
                 distance = math.hypot(candidate_x - px, candidate_y - py)
-                if distance < (radius + pr + density_coef): ##Todo now padding
+                if distance < (radius + pr + density_coef):
                     collision = True
                     break
 
@@ -275,9 +264,8 @@ def get_banded_fig(df, density_coef = 1., aspect_ratio=1.5, min_radius = 1.0, ma
     idf["coorX"] = coor_x
     idf["coorY"] = coor_y
 
-    print(f"passed number of stars {idf.shape[0]}")
     disp_df = idf[idf["coorX"] != 0].copy()
-    print(f"drawn number of stars {disp_df.shape[0]}")
+    tooltips = get_tooltips(disp_df)
 
     fig = go.Figure(data=[go.Scatter(
             x=disp_df['coorX'], y=disp_df['coorY'],
@@ -287,7 +275,7 @@ def get_banded_fig(df, density_coef = 1., aspect_ratio=1.5, min_radius = 1.0, ma
                 color=disp_df[BscColumns.RGBHEX],
                 line=dict(width=0)
             ),
-            # text=tooltips,
+            text=tooltips,
             hoverinfo='text',
             hoverlabel=dict(
                 bgcolor="#111111",
@@ -303,7 +291,6 @@ def get_banded_fig(df, density_coef = 1., aspect_ratio=1.5, min_radius = 1.0, ma
     fig.update_layout(plot_bgcolor="black")
     fig.update_layout(showlegend=False)
 
-    #TODO
     camera = dict(
         eye=dict(x=0, y=0, z=3)
     )
@@ -317,7 +304,7 @@ def get_banded_fig(df, density_coef = 1., aspect_ratio=1.5, min_radius = 1.0, ma
 def get_radia_barchart(df):
     idf = df.copy()
     idf.sort_values(BscColumns.RADIUS, ascending=False, inplace=True)
-    # idf = idf.nlargest(15, BscColumns.RADIUS)
+    idf = idf.nlargest(10, BscColumns.RADIUS)
 
     px_per_bar = 35
     dynamic_height = max(200, len(idf) * px_per_bar)
@@ -327,16 +314,11 @@ def get_radia_barchart(df):
         y=range(idf.shape[0]+1,1,-1),
         x=BscColumns.RADIUS,
         orientation="h",
-        # text_auto=True,
         text=BscColumns.HR,
-        # hover_data={
-        #     BscColumns.HR: True
-        # },
         barmode="group",
         height=dynamic_height,
         labels={str(BscColumns.RADIUS): BscColumns.RADIUS.value},
     )
-
     fig.update_traces(width=0.5)
     fig.update_layout(
         bargap=0.005,

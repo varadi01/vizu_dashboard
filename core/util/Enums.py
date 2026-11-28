@@ -1,7 +1,5 @@
 import enum
 
-
-
 class BscColumns(enum.Enum):
     HR = "Harvard Revised Number"
     NAME = "Name"
